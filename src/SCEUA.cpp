@@ -1741,6 +1741,7 @@ void SCEUA::InitFromFile(IroncladString pFileName)
 
       // Read each line of the block. A setting that cannot be read keeps its default value.
       for (std::string line = config.Next(); !Contains(line, "EndSCEUA"); line = config.Next()) {
+
          if (Contains(line, "Budget")) {
             // Set the budget of model evaluations
             ReadFieldValue(line, 1, m_Budget);

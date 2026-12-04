@@ -23,7 +23,7 @@ PowellAlgorithm::PowellAlgorithm() {
     // Read the input file into memory
     ConfigFile config(GetInFileName(), "PowellAlgorithm::CTOR");
 
-    // Read the settings, if the input file has a BeginPowellAlg block
+    // Read the Powell settings, if the input file has a BeginPowellAlg block
     if (config.Check("BeginPowellAlg")) {
         // Check that the block is closed, then return to its start
         config.Find("EndPowellAlg");
@@ -32,6 +32,7 @@ PowellAlgorithm::PowellAlgorithm() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndPowellAlg"); line = config.Next()) {
+
             if (Contains(line, "ConvergenceVal")) {
                 // Set the convergence value
                 ReadFieldValue(line, 1, m_ConvVal);

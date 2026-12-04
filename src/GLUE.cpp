@@ -36,6 +36,7 @@ GLUE::GLUE() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndGLUE"); line = config.Next()) {
+
             if (Contains(line, "SamplesPerIter")) {
                 // Set the number of samples in each iteration
                 ReadFieldValue(line, 1, m_SamplesPerIter);

@@ -22,7 +22,7 @@ GeneticAlgorithm::GeneticAlgorithm() {
     // Read the input file into memory
     ConfigFile config(GetInFileName(), "GeneticAlgorithm::CTOR");
 
-    // Read the settings, if the input file has a BeginGeneticAlg block
+    // Read the genetic algorithm settings, if the input file has a BeginGeneticAlg block
     if (config.Check("BeginGeneticAlg")) {
         // Check that the block is closed, then return to its start
         config.Find("EndGeneticAlg");
@@ -31,12 +31,13 @@ GeneticAlgorithm::GeneticAlgorithm() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndGeneticAlg"); line = config.Next()) {
+
             if (Contains(line, "PopulationSize")) {
-                // Set the the population size
+                // Set the population size
                 ReadFieldValue(line, 1, m_NumPopulation);
             }
             else if (Contains(line, "MutationRate")) {
-                // Set the muation rate
+                // Set the mutation rate
                 ReadFieldValue(line, 1, m_MutationRate);
             }
             else if (Contains(line, "Survivors")) {
@@ -57,7 +58,7 @@ GeneticAlgorithm::GeneticAlgorithm() {
                 ReadFieldValue(line, 1, m_NumGenerationsMaximum);
             }
             else if (Contains(line, "InitPopulationMethod")) {
-                // Set the initializaiton method
+                // Set the initialization method
                 const std::string method = ToLower(Field(line, 1));
                 if (method == "random") { m_InitType = RANDOM_INIT; }
                 else if (method == "quadtree") { m_InitType = QUAD_TREE_INIT; }

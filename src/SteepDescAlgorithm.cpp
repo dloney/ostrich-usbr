@@ -55,7 +55,7 @@ SteepDescAlgorithm::SteepDescAlgorithm(void) {
     // Read the input file into memory
     ConfigFile config(GetInFileName(), "SteepDescAlgorithm::CTOR");
 
-    // Read the settings, if the input file has a BeginSteepDescAlg block
+    // Read the steepest descent settings, if the input file has a BeginSteepDescAlg block
     if (config.Check("BeginSteepDescAlg")) {
         // Check that the block is closed, then return to its start
         config.Find("EndSteepDescAlg");
@@ -64,17 +64,17 @@ SteepDescAlgorithm::SteepDescAlgorithm(void) {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndSteepDescAlg"); line = config.Next()) {
+
             if (Contains(line, "ConvergenceVal")) {
-                // Convergence value: searches halt when the relative reduction over three successive iterations is less than this value
+                // Set the convergence value. Searches halt when the relative reduction over three successive iterations is less than this value.
                 ReadFieldValue(line, 1, m_ConvVal);
             }
             else if (Contains(line, "MaxIterations")) {
-                // Maximum number of iterations in the overall method
+                // Set the maximum number of iterations
                 ReadFieldValue(line, 1, m_MaxIter);
             }
             else if (Contains(line, "NumSearchPoints")) {
-                // Number of candidate step sizes to evaluate in parallel per line-search round.
-                // If unspecified (or <= 0), the number of available MPI workers is used instead.
+                // Set the number of step sizes evaluated in parallel in each line-search round. If unspecified (or <= 0), the number of MPI workers is used.
                 ReadFieldValue(line, 1, m_NumSearchPoints);
             }
             else {

@@ -38,6 +38,7 @@ BEERS::BEERS() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndBEERS"); line = config.Next()) {
+
             if (Contains(line, "NumSamples")) {
                 // Set the number of samples
                 ReadFieldValue(line, 1, m_NumSamples);
@@ -49,7 +50,7 @@ BEERS::BEERS() {
         }
     }
     else {
-        // The algorithm has been specified but there is no input block. Log an error.
+        // The BEERS algorithm has been specified but there is no input block. Log an error.
         LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 

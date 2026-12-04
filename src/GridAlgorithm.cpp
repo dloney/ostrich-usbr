@@ -39,20 +39,21 @@ GridAlgorithm::GridAlgorithm() {
         config.Rewind();
         config.Find("BeginGridAlg");
 
-        // Read each line of the block
+        // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndGridAlg"); line = config.Next()) {
 
             if (Contains(line, "Dimensions")) {
-                // The number of grid points of each parameter follows the keyword. Too few values is fatal.
-                if (static_cast<int>(SplitTokens(line).size()) < numberOfParameters + 1) {
+                // The number of grid points of each parameter follows the keyword, one value per parameter. Too few values is fatal.
+                const std::vector<std::string> values = SplitTokens(line);
+                if (static_cast<int>(values.size()) < numberOfParameters + 1) {
                     LogError(ERR_FILE_IO, "GridAlgorithm::CTOR() : Unexpected end of input");
                     ExitProgram(1);
                 }
 
-                // Extract the number of grid points for each parameter, one-by-one. A value that is not a number counts as 0, like atoi().
+                // Convert the values, one-by-one. A value that is not a number counts as 0, like atoi().
                 for (int entryParameter = 0; entryParameter < numberOfParameters; entryParameter++) {
                     int dimension = 0;
-                    ReadFieldValue(line, entryParameter + 1, dimension);
+                    ReadFieldValue(values[entryParameter + 1], 0, dimension);
                     m_GridDims[entryParameter] = dimension;
 
                     if (m_GridDims[entryParameter] < 2) {
@@ -62,7 +63,7 @@ GridAlgorithm::GridAlgorithm() {
                 }
             }
             else if (Contains(line, "EvalsPerIter")) {
-                // Set the number of grid points evaluated per batch/iteration. A value that cannot be read sets 0, as before.
+                // Set the number of grid points evaluated per batch/iteration. A value that is not a number counts as 0, which selects the default.
                 long long evalsPerIter = 0;
                 ReadFieldValue(line, 1, evalsPerIter);
                 m_MiniSize = evalsPerIter;

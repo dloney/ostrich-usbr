@@ -25,7 +25,7 @@ SamplingAlgorithm::SamplingAlgorithm() {
     // Read the input file into memory
     ConfigFile config(GetInFileName(), "SamplingAlgorithm::CTOR");
 
-    // Read the settings, if the input file has a BeginSamplingAlg block
+    // Read the sampling settings, if the input file has a BeginSamplingAlg block
     if (config.Check("BeginSamplingAlg")) {
         // Check that the block is closed, then return to its start
         config.Find("EndSamplingAlg");
@@ -34,6 +34,7 @@ SamplingAlgorithm::SamplingAlgorithm() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndSamplingAlg"); line = config.Next()) {
+
             if (Contains(line, "MaxEvaluations")) {
                 // Set the evaluation budget
                 ReadFieldValue(line, 1, m_MaxEvals);

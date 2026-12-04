@@ -107,6 +107,7 @@ void PADDS::ReadConfiguration(std::vector<std::string> blockNames, bool bReadIni
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, endToken); line = config.Next()) {
+
             if (Contains(line, "PerturbationValue")) {
                 // Set the perturbation value
                 ReadFieldValue(line, 1, m_fraction1);
@@ -118,10 +119,10 @@ void PADDS::ReadConfiguration(std::vector<std::string> blockNames, bool bReadIni
             else if (Contains(line, "SelectionMetric")) {
                 // Set the metric used to select the archive member to perturb. An unknown name uses the exact hypervolume contribution.
                 const std::string metric = ToLower(Field(line, 1));
-                if (metric == "random") m_Select_metric = 0;
-                else if (metric == "crowdingdistance") m_Select_metric = 1;
-                else if (metric == "estimatedhypervolumecontribution") m_Select_metric = 2;
-                else m_Select_metric = 3;
+                if (metric == "random") { m_Select_metric = 0; }
+                else if (metric == "crowdingdistance") { m_Select_metric = 1; }
+                else if (metric == "estimatedhypervolumecontribution") { m_Select_metric = 2; }
+                else { m_Select_metric = 3; }
             }
         }
     }
@@ -138,7 +139,9 @@ void PADDS::ReadConfiguration(std::vector<std::string> blockNames, bool bReadIni
         config.Rewind();
         config.Find("BeginInitParams");
 
+        // Read each initial parameter set, one per line
         for (std::string line = config.Next(); !Contains(line, "EndInitParams"); line = config.Next()) {
+
             // Each line holds one value per parameter. Too few values is fatal.
             const std::vector<std::string> values = SplitTokens(line);
             if (static_cast<int>(values.size()) < numberOfParameters) {
@@ -146,7 +149,7 @@ void PADDS::ReadConfiguration(std::vector<std::string> blockNames, bool bReadIni
                 ExitProgram(1);
             }
 
-            // Convert the values, one-by-one. A value that is not a number counts as 0, like atof().
+            // Convert the values, one-by-one, into the transformed space. A value that is not a number counts as 0, like atof().
             std::vector<double> initial;
             for (int entryParameter = 0; entryParameter < numberOfParameters; entryParameter++) {
                 double value = 0.00;

@@ -24,7 +24,7 @@ the BeginDiscreteDDSAlg group.
 **************************************************************************************************************************************************************/
 DiscreteDDSAlgorithm::DiscreteDDSAlgorithm() {
 
-    // Read the input file into memory. The program stops if the file cannot be opened.
+    // Read the input file into memory
     ConfigFile config(GetInFileName(), "DiscreteDDSAlgorithm::CTOR");
 
     // Read the Discrete DDS settings, if the input file has a BeginDiscreteDDSAlg block

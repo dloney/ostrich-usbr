@@ -25,7 +25,7 @@ Begin_DDSAU_Alg group.
 **************************************************************************************************************************************************************/
 DDSAU::DDSAU() {
 
-    // Read the input file into memory. The program stops if the file cannot be opened.
+    // Read the input file into memory
     ConfigFile config(GetInFileName(), "DDSAU::CTOR");
 
     // Read the DDS-AU settings, if the input file has a Begin_DDSAU_Alg block

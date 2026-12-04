@@ -25,13 +25,21 @@ or the BeginDDS group heading is accepted.
 **************************************************************************************************************************************************************/
 DDSAlgorithm::DDSAlgorithm() {
 
-    // Read the input file into memory. The program stops if the file cannot be opened.
+    // Read the input file into memory
     ConfigFile config(GetInFileName(), "DDSAlgorithm::CTOR");
 
-    // Accept multiple section headings
-    const bool bLongHeading = config.Check("BeginDDSAlg").has_value();
-    const std::string beginToken = bLongHeading ? "BeginDDSAlg" : "BeginDDS";
-    const std::string endToken = bLongHeading ? "EndDDSAlg" : "EndDDS";
+    // Accept multiple section headings, in order of precedence
+    const std::vector<std::string> headings = { "DDSAlg", "DDS" };
+    std::string beginToken = "BeginDDS";
+    std::string endToken = "EndDDS";
+    for (const std::string& heading : headings) {
+        config.Rewind();
+        if (config.Check("Begin" + heading)) {
+            beginToken = "Begin" + heading;
+            endToken = "End" + heading;
+            break;
+        }
+    }
     config.Rewind();
 
     // Read the DDS settings, if the input file has a DDS block

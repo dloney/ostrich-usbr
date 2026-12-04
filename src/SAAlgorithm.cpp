@@ -23,7 +23,7 @@ SAAlgorithm::SAAlgorithm() {
     // Read the input file into memory
     ConfigFile config(GetInFileName(), "SAAlgorithm::CTOR");
 
-    // Read the settings, if the input file has a BeginSimulatedAlg block
+    // Read the simulated annealing settings, if the input file has a BeginSimulatedAlg block
     if (config.Check("BeginSimulatedAlg")) {
         // Check that the block is closed, then return to its start
         config.Find("EndSimulatedAlg");
@@ -32,6 +32,7 @@ SAAlgorithm::SAAlgorithm() {
 
         // Read each line of the block. A setting that cannot be read keeps its default value.
         for (std::string line = config.Next(); !Contains(line, "EndSimulatedAlg"); line = config.Next()) {
+
             if (Contains(line, "NumInitialTrials")) {
                 // Set the number of melting trials
                 ReadFieldValue(line, 1, m_NumMelts);

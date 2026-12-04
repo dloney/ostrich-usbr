@@ -14,6 +14,9 @@ Original C++ port by L. Shawn Matott (2014) of Bryan Tolson's parallel Fortran D
 // Include the class header
 #include "PDDSAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the PDDS and BeginInitParams blocks of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -22,7 +25,7 @@ BeginParallelDDS, BeginParaDDSAlg, BeginParaDDS, BeginDDSAlg, and BeginDDS group
 **************************************************************************************************************************************************************/
 PDDSAlgorithm::PDDSAlgorithm() {
 
-    // Read the input file into memory. The program stops if the file cannot be opened.
+    // Read the input file into memory
     ConfigFile config(GetInFileName(), "PDDSAlgorithm::CTOR");
 
     // Accept multiple section headings, in order of precedence
@@ -140,9 +143,10 @@ void PDDSAlgorithm::ReadInitParams(ConfigFile& config) {
     config.Rewind();
     config.Find("BeginInitParams");
 
-    // Read each of the entries
+    // Read each initial parameter set, one per line
     int numberOfParameters = m_pParamGroup->GetNumParams();
     for (std::string line = config.Next(); !Contains(line, "EndInitParams"); line = config.Next()) {
+
         // Each line holds one value per parameter. Too few values is fatal.
         const std::vector<std::string> values = SplitTokens(line);
         if (static_cast<int>(values.size()) < numberOfParameters) {
@@ -150,7 +154,7 @@ void PDDSAlgorithm::ReadInitParams(ConfigFile& config) {
             ExitProgram(1);
         }
 
-        // Convert the values, one-by-one, making any necessary conversions. A value that is not a number counts as 0, like atof().
+        // Convert the values, one-by-one, into the transformed space. A value that is not a number counts as 0, like atof().
         std::vector<double> parameters;
         for (int k = 0; k < numberOfParameters; k++) {
             double value = 0.00;
