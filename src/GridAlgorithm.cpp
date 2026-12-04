@@ -9,6 +9,12 @@ batches ("mini-grids") that are solved using the shared, asynchronous MPI work-f
 // Include the class header
 #include "GridAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginGridAlg block of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the unknown token message
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -18,68 +24,58 @@ bounds once the grid dimensions are known.
 **************************************************************************************************************************************************************/
 GridAlgorithm::GridAlgorithm() {
 
-    FILE* pFile;
-    char* pTok;
-    char* line;
-    char tmp[DEF_STR_SZ];
     int numberOfParameters = m_pParamGroup->GetNumParams();
-    IroncladString inputFilename = GetInFileName();
 
     // Assign the default grid dimensions (two points per parameter)
     m_GridDims = std::vector<int>(numberOfParameters, 2);
 
-    // Read grid algorithm information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Grid Algorithm block within the file
-        if (CheckToken(pFile, "BeginGridAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndGridAlg", inputFilename);
-            rewind(pFile);
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "GridAlgorithm::CTOR");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginGridAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+    // Read the grid settings, if the input file has a BeginGridAlg block
+    if (config.Check("BeginGridAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndGridAlg");
+        config.Rewind();
+        config.Find("BeginGridAlg");
 
-            while (strstr(line, "EndGridAlg") == NULL) {
+        // Read each line of the block
+        for (std::string line = config.Next(); !Contains(line, "EndGridAlg"); line = config.Next()) {
 
-                if (strstr(line, "Dimensions") != NULL) {
-                    // Extract the number of grid points for each parameter, one-by-one
-                    pTok = &line[10];
-                    for (int entryParameter = 0; entryParameter < numberOfParameters; entryParameter++) {
-                        int len = ExtractString(pTok, tmp);
-                        len = ValidateExtraction(len, entryParameter, numberOfParameters, "GridAlgorithm::CTOR()");
-                        pTok += len;
+            if (Contains(line, "Dimensions")) {
+                // The number of grid points of each parameter follows the keyword. Too few values is fatal.
+                if (static_cast<int>(SplitTokens(line).size()) < numberOfParameters + 1) {
+                    LogError(ERR_FILE_IO, "GridAlgorithm::CTOR() : Unexpected end of input");
+                    ExitProgram(1);
+                }
 
-                        m_GridDims[entryParameter] = atoi(tmp);
+                // Extract the number of grid points for each parameter, one-by-one. A value that is not a number counts as 0, like atoi().
+                for (int entryParameter = 0; entryParameter < numberOfParameters; entryParameter++) {
+                    int dimension = 0;
+                    ReadFieldValue(line, entryParameter + 1, dimension);
+                    m_GridDims[entryParameter] = dimension;
 
-                        if (m_GridDims[entryParameter] < 2) {
-                            LogError(ERR_FILE_IO, "Invalid grid dimension, defaulting to 2");
-                            m_GridDims[entryParameter] = 2;
-                        }
+                    if (m_GridDims[entryParameter] < 2) {
+                        LogError(ERR_FILE_IO, "Invalid grid dimension, defaulting to 2");
+                        m_GridDims[entryParameter] = 2;
                     }
                 }
-                else if (strstr(line, "EvalsPerIter") != NULL) {
-                    // Set the number of grid points evaluated per batch/iteration
-                    long long evalsPerIter = 0;
-                    sscanf(line, "%s %lld", tmp, &evalsPerIter);
-                    m_MiniSize = evalsPerIter;
-                }
-                else {
-                    sprintf(tmp, "Unknown token: %s", line);
-                    LogError(ERR_FILE_IO, tmp);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            }
+            else if (Contains(line, "EvalsPerIter")) {
+                // Set the number of grid points evaluated per batch/iteration. A value that cannot be read sets 0, as before.
+                long long evalsPerIter = 0;
+                ReadFieldValue(line, 1, evalsPerIter);
+                m_MiniSize = evalsPerIter;
+            }
+            else {
+                // Report a keyword that is not part of the block
+                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
-        else {
-            // The grid algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The grid algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Determine the total grid size and check validity

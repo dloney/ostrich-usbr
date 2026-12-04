@@ -11,6 +11,9 @@ values in between the first and second outer iterations onward.
 // Include the class header
 #include "BisectionAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginBisectionAlg block of the input file
+
 
 /**************************************************************************************************************************************************************
 CTOR
@@ -19,49 +22,36 @@ Initializes the algorithm. First, all parameters are assigned default values and
 **************************************************************************************************************************************************************/
 BisectionAlgorithm::BisectionAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "BisectionAlgorithm::CTOR");
 
-    // Read bisection information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Bisection block within the file
-        if (CheckToken(pFile, "BeginBisectionAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndBisectionAlg", inputFilename);
-            rewind(pFile);
+    // Read the bisection settings, if the input file has a BeginBisectionAlg block
+    if (config.Check("BeginBisectionAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndBisectionAlg");
+        config.Rewind();
+        config.Find("BeginBisectionAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginBisectionAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndBisectionAlg"); line = config.Next()) {
 
-            while (strstr(line, "EndBisectionAlg") == NULL) {
-
-                if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_ConvVal);
-                }
-                else if (strstr(line, "MaxOuterIterations") != NULL) {
-                    // Set the number of outer iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxOuter);
-                }
-                else if (strstr(line, "MaxInnerIterations") != NULL) {
-                    // Set the number of inner iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxInner);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_ConvVal);
+            }
+            else if (Contains(line, "MaxOuterIterations")) {
+                // Set the number of outer iterations
+                ReadFieldValue(line, 1, m_MaxOuter);
+            }
+            else if (Contains(line, "MaxInnerIterations")) {
+                // Set the number of inner iterations
+                ReadFieldValue(line, 1, m_MaxInner);
             }
         }
-        else {
-            // The bisection algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The bisection algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Perform setup checks of the configuration file

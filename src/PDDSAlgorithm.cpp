@@ -22,83 +22,65 @@ BeginParallelDDS, BeginParaDDSAlg, BeginParaDDS, BeginDDSAlg, and BeginDDS group
 **************************************************************************************************************************************************************/
 PDDSAlgorithm::PDDSAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char beginToken[DEF_STR_SZ];
-    char endToken[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory. The program stops if the file cannot be opened.
+    ConfigFile config(GetInFileName(), "PDDSAlgorithm::CTOR");
 
-    // Read PDDS information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        FileOpenFailure("PDDSAlgorithm::CTOR", inputFilename);
-    }
-
-    // Accept multiple section headings
-    const char* headings[] = { "ParallelDDSAlg", "ParallelDDS", "ParaDDSAlg", "ParaDDS", "DDSAlg", "DDS" };
-    strcpy(beginToken, "BeginDDS");
-    strcpy(endToken, "EndDDS");
-    for (const char* heading : headings) {
-        rewind(pFile);
-        sprintf(tmp, "Begin%s", heading);
-        if (CheckToken(pFile, tmp, inputFilename) == true) {
-            sprintf(beginToken, "Begin%s", heading);
-            sprintf(endToken, "End%s", heading);
+    // Accept multiple section headings, in order of precedence
+    const std::vector<std::string> headings = { "ParallelDDSAlg", "ParallelDDS", "ParaDDSAlg", "ParaDDS", "DDSAlg", "DDS" };
+    std::string beginToken = "BeginDDS";
+    std::string endToken = "EndDDS";
+    for (const std::string& heading : headings) {
+        config.Rewind();
+        if (config.Check("Begin" + heading)) {
+            beginToken = "Begin" + heading;
+            endToken = "End" + heading;
             break;
         }
     }
-    rewind(pFile);
+    config.Rewind();
 
-    // Identify the PDDS block within the file
-    if (CheckToken(pFile, beginToken, inputFilename) == true) {
-        // Identify the end of the algorithm parameter block
-        FindToken(pFile, endToken, inputFilename);
-        rewind(pFile);
+    // Read the PDDS settings, if the input file has a PDDS block
+    if (config.Check(beginToken)) {
+        // Check that the block is closed, then return to its start
+        config.Find(endToken);
+        config.Rewind();
+        config.Find(beginToken);
 
-        // Import data starting from the beginning of the block
-        FindToken(pFile, beginToken, inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, endToken); line = config.Next()) {
 
-        while (strstr(line, endToken) == NULL) {
-
-            if (strstr(line, "PerturbationValue") != NULL) {
+            if (Contains(line, "PerturbationValue")) {
                 // Set the perturbation value
-                sscanf(line, "%s %lf", tmp, &m_r_val);
+                ReadFieldValue(line, 1, m_r_val);
             }
-            else if (strstr(line, "UseOpt") != NULL) {
+            else if (Contains(line, "UseOpt")) {
                 // Set the special user option
-                char option[DEF_STR_SZ];
-                sscanf(line, "%s %s", tmp, option);
-                m_UseOpt = option;
+                m_UseOpt = Field(line, 1);
             }
-            else if (strstr(line, "AlphaValue") != NULL) {
+            else if (Contains(line, "AlphaValue")) {
                 // Set the perturbation probability used by the no-rand-num option
-                sscanf(line, "%s %lf", tmp, &m_alpha);
+                ReadFieldValue(line, 1, m_alpha);
             }
-            else if (strstr(line, "BetaValue") != NULL) {
+            else if (Contains(line, "BetaValue")) {
                 // Set the perturbation multiplier used by the no-rand-num option
-                sscanf(line, "%s %lf", tmp, &m_beta);
+                ReadFieldValue(line, 1, m_beta);
             }
-            else if (strstr(line, "MaxIterations") != NULL) {
+            else if (Contains(line, "MaxIterations")) {
                 // Set the maximum number of evaluations
-                sscanf(line, "%s %d", tmp, &m_MaxIter);
+                ReadFieldValue(line, 1, m_MaxIter);
             }
-            else if (strstr(line, "UseInitialParamValues") != NULL) {
+            else if (Contains(line, "UseInitialParamValues")) {
                 // Start from the user-supplied parameter values
                 m_UserSuppliedInit = true;
             }
-            else if (strstr(line, "UseRandomParamValues") != NULL) {
+            else if (Contains(line, "UseRandomParamValues")) {
                 // Start from random parameter values
                 m_UserSuppliedInit = false;
             }
-            else if (strstr(line, "EnableDebugging") != NULL) {
+            else if (Contains(line, "EnableDebugging")) {
                 // Write debugging information to the console
                 m_bDebug = true;
             }
-
-            // Get the next line
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
     else {
@@ -107,10 +89,8 @@ PDDSAlgorithm::PDDSAlgorithm() {
     }
 
     // Read any user-supplied initial parameter sets
-    rewind(pFile);
-    ReadInitParams(pFile, inputFilename);
-
-    fclose(pFile);
+    config.Rewind();
+    ReadInitParams(config);
 
     // Validate the configuration
     if ((m_r_val < 0) || (m_r_val > 1)) {
@@ -148,38 +128,36 @@ ReadInitParams()
 Reads one or more initial parameter sets from the optional BeginInitParams/EndInitParams block. Each line contains a value for every parameter, in the order
 the parameters are listed in the parameter group. Values are converted into the transformed space used by the search.
 **************************************************************************************************************************************************************/
-void PDDSAlgorithm::ReadInitParams(FILE* pFile, IroncladString inputFilename) {
+void PDDSAlgorithm::ReadInitParams(ConfigFile& config) {
 
-    char* line;
-    char tmp[DEF_STR_SZ];
-
-    if (CheckToken(pFile, "BeginInitParams", inputFilename) == false) {
+    // The block is optional
+    if (!config.Check("BeginInitParams")) {
         return;
     }
 
-    // Identify the end of the block
-    FindToken(pFile, "EndInitParams", inputFilename);
-    rewind(pFile);
+    // Check that the block is closed, then return to its start
+    config.Find("EndInitParams");
+    config.Rewind();
+    config.Find("BeginInitParams");
 
     // Read each of the entries
     int numberOfParameters = m_pParamGroup->GetNumParams();
-    FindToken(pFile, "BeginInitParams", inputFilename);
-    line = GetNxtDataLine(pFile, inputFilename);
+    for (std::string line = config.Next(); !Contains(line, "EndInitParams"); line = config.Next()) {
+        // Each line holds one value per parameter. Too few values is fatal.
+        const std::vector<std::string> values = SplitTokens(line);
+        if (static_cast<int>(values.size()) < numberOfParameters) {
+            LogError(ERR_FILE_IO, "PDDSAlgorithm::ReadInitParams() : Unexpected end of input");
+            ExitProgram(1);
+        }
 
-    while (strstr(line, "EndInitParams") == NULL) {
-        char* pTok = line;
+        // Convert the values, one-by-one, making any necessary conversions. A value that is not a number counts as 0, like atof().
         std::vector<double> parameters;
-
-        // Extract values, one-by-one, making any necessary conversions
         for (int k = 0; k < numberOfParameters; k++) {
-            int j = ExtractString(pTok, tmp);
-            j = ValidateExtraction(j, k, numberOfParameters, "PDDSAlgorithm::ReadInitParams()");
-            pTok += j;
-            parameters.push_back(m_pParamGroup->GetParamPtr(k)->ConvertInVal(atof(tmp)));
+            double value = 0.00;
+            ReadFieldValue(values[k], 0, value);
+            parameters.push_back(m_pParamGroup->GetParamPtr(k)->ConvertInVal(value));
         }
         m_InitParams.push_back(parameters);
-
-        line = GetNxtDataLine(pFile, inputFilename);
     }
 }
 

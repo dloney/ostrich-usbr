@@ -11,6 +11,9 @@ solved using the shared, asynchronous MPI work-farming functionality provided by
 // Include the class header
 #include "FletchReevesAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginFletchReevesAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -18,49 +21,36 @@ Initializes the algorithm. All parameters are assigned default values and then t
 **************************************************************************************************************************************************************/
 FletchReevesAlgorithm::FletchReevesAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "FletchReevesAlgorithm::CTOR");
 
-    // Read Fletcher-Reeves information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Fletcher-Reeves block within the file
-        if (CheckToken(pFile, "BeginFletchReevesAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndFletchReevesAlg", inputFilename);
-            rewind(pFile);
+    // Read the Fletcher-Reeves settings, if the input file has a BeginFletchReevesAlg block
+    if (config.Check("BeginFletchReevesAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndFletchReevesAlg");
+        config.Rewind();
+        config.Find("BeginFletchReevesAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginFletchReevesAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndFletchReevesAlg"); line = config.Next()) {
 
-            while (strstr(line, "EndFletchReevesAlg") == NULL) {
-
-                if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_ConvVal);
-                }
-                else if (strstr(line, "MaxStalls") != NULL) {
-                    // Set the number of converged iterations required to stop
-                    sscanf(line, "%s %d", tmp, &m_MaxCount);
-                }
-                else if (strstr(line, "MaxIterations") != NULL) {
-                    // Set the maximum number of iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxIter);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_ConvVal);
+            }
+            else if (Contains(line, "MaxStalls")) {
+                // Set the number of converged iterations required to stop
+                ReadFieldValue(line, 1, m_MaxCount);
+            }
+            else if (Contains(line, "MaxIterations")) {
+                // Set the maximum number of iterations
+                ReadFieldValue(line, 1, m_MaxIter);
             }
         }
-        else {
-            // The Fletcher-Reeves algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The Fletcher-Reeves algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Initialize the gradient and line search classes. Both solve their parameter sets through this algorithm.

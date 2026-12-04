@@ -11,6 +11,9 @@ Algorithm base class.
 // Include the class header
 #include "ComboSA.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSimulatedAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -18,57 +21,44 @@ Initializes the algorithm. All parameters are assigned default values and then t
 **************************************************************************************************************************************************************/
 ComboSA::ComboSA() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "ComboSA::CTOR");
 
-    // Read simulated annealing information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Simulated Annealing block within the file
-        if (CheckToken(pFile, "BeginSimulatedAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndSimulatedAlg", inputFilename);
-            rewind(pFile);
+    // Read the simulated annealing settings, if the input file has a BeginSimulatedAlg block
+    if (config.Check("BeginSimulatedAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndSimulatedAlg");
+        config.Rewind();
+        config.Find("BeginSimulatedAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginSimulatedAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndSimulatedAlg"); line = config.Next()) {
 
-            while (strstr(line, "EndSimulatedAlg") == NULL) {
-
-                if (strstr(line, "NumInitialTrials") != NULL) {
-                    // Set the number of melting trials
-                    sscanf(line, "%s %d", tmp, &m_NumMelts);
-                }
-                else if (strstr(line, "TemperatureScaleFactor") != NULL) {
-                    // Set the temperature reduction factor
-                    sscanf(line, "%s %lf", tmp, &m_TempFactor);
-                }
-                else if (strstr(line, "OuterIterations") != NULL) {
-                    // Set the number of outer iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxOuter);
-                }
-                else if (strstr(line, "InnerIterations") != NULL) {
-                    // Set the number of inner iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxInner);
-                }
-                else if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_StopVal);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            if (Contains(line, "NumInitialTrials")) {
+                // Set the number of melting trials
+                ReadFieldValue(line, 1, m_NumMelts);
+            }
+            else if (Contains(line, "TemperatureScaleFactor")) {
+                // Set the temperature reduction factor
+                ReadFieldValue(line, 1, m_TempFactor);
+            }
+            else if (Contains(line, "OuterIterations")) {
+                // Set the number of outer iterations
+                ReadFieldValue(line, 1, m_MaxOuter);
+            }
+            else if (Contains(line, "InnerIterations")) {
+                // Set the number of inner iterations
+                ReadFieldValue(line, 1, m_MaxInner);
+            }
+            else if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_StopVal);
             }
         }
-        else {
-            // The simulated annealing algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The simulated annealing algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     IncCtorCount();

@@ -14,6 +14,9 @@ Original implementation by L. Shawn Matott, based on the DDS-AU method of Bryan 
 // Include the class header
 #include "DDSAU.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the Begin_DDSAU_Alg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -22,81 +25,57 @@ Begin_DDSAU_Alg group.
 **************************************************************************************************************************************************************/
 DDSAU::DDSAU() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char yesno[DEF_STR_SZ];
-    const char* beginToken = "Begin_DDSAU_Alg";
-    const char* endToken = "End_DDSAU_Alg";
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory. The program stops if the file cannot be opened.
+    ConfigFile config(GetInFileName(), "DDSAU::CTOR");
 
-    // Read DDS-AU information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        FileOpenFailure("DDSAU::CTOR", inputFilename);
-    }
+    // Read the DDS-AU settings, if the input file has a Begin_DDSAU_Alg block
+    if (config.Check("Begin_DDSAU_Alg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("End_DDSAU_Alg");
+        config.Rewind();
+        config.Find("Begin_DDSAU_Alg");
 
-    // Identify the DDS-AU block within the file
-    if (CheckToken(pFile, beginToken, inputFilename) == true) {
-        // Identify the end of the algorithm parameter block
-        FindToken(pFile, endToken, inputFilename);
-        rewind(pFile);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "End_DDSAU_Alg"); line = config.Next()) {
 
-        // Import data starting from the beginning of the block
-        FindToken(pFile, beginToken, inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
-
-        while (strstr(line, endToken) == NULL) {
-
-            if (strstr(line, "PerturbationValue") != NULL) {
+            if (Contains(line, "PerturbationValue")) {
                 // Set the perturbation value
-                sscanf(line, "%s %lf", tmp, &m_r_val);
+                ReadFieldValue(line, 1, m_r_val);
             }
-            else if (strstr(line, "NumSearches") != NULL) {
+            else if (Contains(line, "NumSearches")) {
                 // Set the number of independent searches
-                sscanf(line, "%s %d", tmp, &m_nsols);
+                ReadFieldValue(line, 1, m_nsols);
             }
-            else if (strstr(line, "Threshold") != NULL) {
+            else if (Contains(line, "Threshold")) {
                 // Set the behavioral threshold
-                sscanf(line, "%s %lf", tmp, &m_fmax);
+                ReadFieldValue(line, 1, m_fmax);
             }
-            else if (strstr(line, "MinItersPerSearch") != NULL) {
+            else if (Contains(line, "MinItersPerSearch")) {
                 // Set the minimum budget of each search
-                sscanf(line, "%s %d", tmp, &m_MinIter);
+                ReadFieldValue(line, 1, m_MinIter);
             }
-            else if (strstr(line, "MaxItersPerSearch") != NULL) {
+            else if (Contains(line, "MaxItersPerSearch")) {
                 // Set the maximum budget of each search
-                sscanf(line, "%s %d", tmp, &m_MaxIter);
+                ReadFieldValue(line, 1, m_MaxIter);
             }
-            else if (strstr(line, "ParallelSearches") != NULL) {
+            else if (Contains(line, "ParallelSearches")) {
                 // Advance the searches together
-                sscanf(line, "%s %s", tmp, yesno);
-                MyStrLwr(yesno);
-                m_bParallel = (strcmp(yesno, "yes") == 0);
+                m_bParallel = (ToLower(Field(line, 1)) == "yes");
             }
-            else if (strstr(line, "Randomize") != NULL) {
+            else if (Contains(line, "Randomize")) {
                 // Randomly select a behavioral solution from each search
-                sscanf(line, "%s %s", tmp, yesno);
-                MyStrLwr(yesno);
-                m_bRandomize = (strcmp(yesno, "yes") == 0);
+                m_bRandomize = (ToLower(Field(line, 1)) == "yes");
             }
-            else if (strstr(line, "ReviseAU") != NULL) {
+            else if (Contains(line, "ReviseAU")) {
                 // Re-use the results of previously completed searches
-                sscanf(line, "%s %s", tmp, yesno);
-                MyStrLwr(yesno);
-                m_bReviseAU = (strcmp(yesno, "yes") == 0);
+                m_bReviseAU = (ToLower(Field(line, 1)) == "yes");
             }
-
-            // Get the next line
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
     else {
         // The DDS-AU algorithm has been specified but there is no input block. Log an error.
         LogError(ERR_FILE_IO, "Using default DDSAU algorithm setup.");
     }
-
-    fclose(pFile);
 
     // Validate the configuration
     if ((m_r_val < 0) || (m_r_val > 1)) {

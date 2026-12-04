@@ -13,6 +13,9 @@ Original implementation by L. Shawn Matott (2011).
 // Include the class header
 #include "DiscreteDDSAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginDiscreteDDSAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -21,62 +24,41 @@ the BeginDiscreteDDSAlg group.
 **************************************************************************************************************************************************************/
 DiscreteDDSAlgorithm::DiscreteDDSAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char beginToken[DEF_STR_SZ];
-    char endToken[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory. The program stops if the file cannot be opened.
+    ConfigFile config(GetInFileName(), "DiscreteDDSAlgorithm::CTOR");
 
-    // Read DDS information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        FileOpenFailure("DiscreteDDSAlgorithm::CTOR", inputFilename);
-    }
+    // Read the Discrete DDS settings, if the input file has a BeginDiscreteDDSAlg block
+    if (config.Check("BeginDiscreteDDSAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndDiscreteDDSAlg");
+        config.Rewind();
+        config.Find("BeginDiscreteDDSAlg");
 
-    // Set the section headings
-    strcpy(beginToken, "BeginDiscreteDDSAlg");
-    strcpy(endToken, "EndDiscreteDDSAlg");
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndDiscreteDDSAlg"); line = config.Next()) {
 
-    // Identify the Discrete DDS block within the file
-    if (CheckToken(pFile, beginToken, inputFilename) == true) {
-        // Identify the end of the algorithm parameter block
-        FindToken(pFile, endToken, inputFilename);
-        rewind(pFile);
-
-        // Import data starting from the beginning of the block
-        FindToken(pFile, beginToken, inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
-
-        while (strstr(line, endToken) == NULL) {
-
-            if (strstr(line, "PerturbationValue") != NULL) {
+            if (Contains(line, "PerturbationValue")) {
                 // Set the perturbation value
-                sscanf(line, "%s %lf", tmp, &m_r_val);
+                ReadFieldValue(line, 1, m_r_val);
             }
-            else if (strstr(line, "MaxIterations") != NULL) {
+            else if (Contains(line, "MaxIterations")) {
                 // Set the maximum number of evaluations
-                sscanf(line, "%s %d", tmp, &m_MaxIter);
+                ReadFieldValue(line, 1, m_MaxIter);
             }
-            else if (strstr(line, "UseInitialParamValues") != NULL) {
+            else if (Contains(line, "UseInitialParamValues")) {
                 // Start from the initial parameter values
                 m_UserSuppliedInit = true;
             }
-            else if (strstr(line, "UseRandomParamValues") != NULL) {
+            else if (Contains(line, "UseRandomParamValues")) {
                 // Start from random parameter values
                 m_UserSuppliedInit = false;
             }
-
-            // Get the next line
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
     else {
         // The Discrete DDS algorithm has been specified but there is no input block. Log an error.
         LogError(ERR_FILE_IO, "Using default Discrete DDS algorithm setup.");
     }
-
-    fclose(pFile);
 
     // Validate the configuration
     if ((m_r_val < 0) || (m_r_val > 1)) {

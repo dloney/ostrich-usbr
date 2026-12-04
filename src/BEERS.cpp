@@ -13,6 +13,12 @@ work-farming functionality provided by the Algorithm base class.
 // Include the class header
 #include "BEERS.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginBEERS block of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the unknown token message
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -20,46 +26,31 @@ Reads the BEERS configuration from the input file. If the block is not present, 
 **************************************************************************************************************************************************************/
 BEERS::BEERS() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "BEERS::CTOR");
 
-    // Read the BEERS information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        LogError(ERR_FILE_IO, "Couldn't open BEERS config. file. Using Defaults");
-    }
-    else {
-        // Identify the BEERS block within the file
-        if (CheckToken(pFile, "BeginBEERS", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndBEERS", inputFilename);
-            rewind(pFile);
+    // Read the BEERS settings, if the input file has a BeginBEERS block
+    if (config.Check("BeginBEERS")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndBEERS");
+        config.Rewind();
+        config.Find("BeginBEERS");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginBEERS", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
-
-            while (strstr(line, "EndBEERS") == NULL) {
-                if (strstr(line, "NumSamples") != NULL) {
-                    sscanf(line, "%s %d", tmp, &m_NumSamples);
-                }
-                else {
-                    sprintf(tmp, "Unknown token: %s", line);
-                    LogError(ERR_FILE_IO, tmp);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndBEERS"); line = config.Next()) {
+            if (Contains(line, "NumSamples")) {
+                // Set the number of samples
+                ReadFieldValue(line, 1, m_NumSamples);
+            }
+            else {
+                // Report a keyword that is not part of the block
+                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
-        else {
-            // The algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Validate the number of samples

@@ -10,6 +10,9 @@ generated in batches that are solved using the shared, asynchronous MPI work-far
 // Include the class header
 #include "SAAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSimulatedAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -17,76 +20,61 @@ Initializes the algorithm. All parameters are assigned default values and then t
 **************************************************************************************************************************************************************/
 SAAlgorithm::SAAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char tmp2[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "SAAlgorithm::CTOR");
 
-    // Read simulated annealing information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Simulated Annealing block within the file
-        if (CheckToken(pFile, "BeginSimulatedAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndSimulatedAlg", inputFilename);
-            rewind(pFile);
+    // Read the settings, if the input file has a BeginSimulatedAlg block
+    if (config.Check("BeginSimulatedAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndSimulatedAlg");
+        config.Rewind();
+        config.Find("BeginSimulatedAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginSimulatedAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
-
-            while (strstr(line, "EndSimulatedAlg") == NULL) {
-
-                if (strstr(line, "NumInitialTrials") != NULL) {
-                    // Set the number of melting trials
-                    sscanf(line, "%s %d", tmp, &m_NumMelts);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndSimulatedAlg"); line = config.Next()) {
+            if (Contains(line, "NumInitialTrials")) {
+                // Set the number of melting trials
+                ReadFieldValue(line, 1, m_NumMelts);
+            }
+            else if (Contains(line, "TemperatureScaleFactor")) {
+                // Set the temperature reduction factor
+                ReadFieldValue(line, 1, m_TempFactor);
+            }
+            else if (Contains(line, "FinalTemperature")) {
+                // Set the final temperature, or the method used to compute it
+                const std::string method = ToLower(Field(line, 1));
+                if ((method == "computed-vanderbilt") || (method == "computed")) { m_FinalTempMethod = TMETHD_VNDR; }
+                else if (method == "computed-ben-ameur") { m_FinalTempMethod = TMETHD_BAMR; }
+                else {
+                    // A user supplied temperature. A value that is not a number counts as 0, like atof().
+                    m_FinalTempMethod = TMETHD_USER;
+                    m_FinalTemp = 0.00;
+                    ReadFieldValue(line, 1, m_FinalTemp);
                 }
-                else if (strstr(line, "TemperatureScaleFactor") != NULL) {
-                    // Set the temperature reduction factor
-                    sscanf(line, "%s %lf", tmp, &m_TempFactor);
-                }
-                else if (strstr(line, "FinalTemperature") != NULL) {
-                    // Set the final temperature, or the method used to compute it
-                    sscanf(line, "%s %s", tmp, tmp2);
-                    MyStrLwr(tmp2);
-                    if ((strcmp(tmp2, "computed-vanderbilt") == 0) || (strcmp(tmp2, "computed") == 0)) { m_FinalTempMethod = TMETHD_VNDR; }
-                    else if (strcmp(tmp2, "computed-ben-ameur") == 0) { m_FinalTempMethod = TMETHD_BAMR; }
-                    else {
-                        m_FinalTempMethod = TMETHD_USER;
-                        m_FinalTemp = atof(tmp2);
-                    }
-                }
-                else if (strstr(line, "TransitionMethod") != NULL) {
-                    // Set the transition method
-                    sscanf(line, "%s %s", tmp, tmp2);
-                    MyStrLwr(tmp2);
-                    if (strcmp(tmp2, "uniform") == 0) { m_TransitionMethod = TRANS_UNFRM; }
-                    else if (strcmp(tmp2, "gauss") == 0) { m_TransitionMethod = TRANS_GAUSS; }
-                }
-                else if (strstr(line, "OuterIterations") != NULL) {
-                    // Set the number of outer iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxOuter);
-                }
-                else if (strstr(line, "InnerIterations") != NULL) {
-                    // Set the number of inner iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxInner);
-                }
-                else if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_StopVal);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            }
+            else if (Contains(line, "TransitionMethod")) {
+                // Set the transition method
+                const std::string method = ToLower(Field(line, 1));
+                if (method == "uniform") { m_TransitionMethod = TRANS_UNFRM; }
+                else if (method == "gauss") { m_TransitionMethod = TRANS_GAUSS; }
+            }
+            else if (Contains(line, "OuterIterations")) {
+                // Set the number of outer iterations
+                ReadFieldValue(line, 1, m_MaxOuter);
+            }
+            else if (Contains(line, "InnerIterations")) {
+                // Set the number of inner iterations
+                ReadFieldValue(line, 1, m_MaxInner);
+            }
+            else if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_StopVal);
             }
         }
-        else {
-            // The simulated annealing algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The simulated annealing algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // TODO: port support for the TelescopingStrategy option. Telescoping corrections are applied to each transition by the pre-refactor algorithm,

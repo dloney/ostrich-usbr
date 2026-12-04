@@ -14,6 +14,9 @@ Original C++ translation by James Craig (2006) of Bryan Tolson's Fortran DDS cod
 // Include the class header
 #include "DDSAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginDDSAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -22,69 +25,47 @@ or the BeginDDS group heading is accepted.
 **************************************************************************************************************************************************************/
 DDSAlgorithm::DDSAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char beginToken[DEF_STR_SZ];
-    char endToken[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
-
-    // Read DDS information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        FileOpenFailure("DDSAlgorithm::CTOR", inputFilename);
-    }
+    // Read the input file into memory. The program stops if the file cannot be opened.
+    ConfigFile config(GetInFileName(), "DDSAlgorithm::CTOR");
 
     // Accept multiple section headings
-    if (CheckToken(pFile, "BeginDDSAlg", inputFilename) == true) {
-        strcpy(beginToken, "BeginDDSAlg");
-        strcpy(endToken, "EndDDSAlg");
-    }
-    else {
-        strcpy(beginToken, "BeginDDS");
-        strcpy(endToken, "EndDDS");
-    }
-    rewind(pFile);
+    const bool bLongHeading = config.Check("BeginDDSAlg").has_value();
+    const std::string beginToken = bLongHeading ? "BeginDDSAlg" : "BeginDDS";
+    const std::string endToken = bLongHeading ? "EndDDSAlg" : "EndDDS";
+    config.Rewind();
 
-    // Identify the DDS block within the file
-    if (CheckToken(pFile, beginToken, inputFilename) == true) {
-        // Identify the end of the algorithm parameter block
-        FindToken(pFile, endToken, inputFilename);
-        rewind(pFile);
+    // Read the DDS settings, if the input file has a DDS block
+    if (config.Check(beginToken)) {
+        // Check that the block is closed, then return to its start
+        config.Find(endToken);
+        config.Rewind();
+        config.Find(beginToken);
 
-        // Import data starting from the beginning of the block
-        FindToken(pFile, beginToken, inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, endToken); line = config.Next()) {
 
-        while (strstr(line, endToken) == NULL) {
-
-            if (strstr(line, "PerturbationValue") != NULL) {
+            if (Contains(line, "PerturbationValue")) {
                 // Set the perturbation value
-                sscanf(line, "%s %lf", tmp, &m_r_val);
+                ReadFieldValue(line, 1, m_r_val);
             }
-            else if (strstr(line, "MaxIterations") != NULL) {
+            else if (Contains(line, "MaxIterations")) {
                 // Set the maximum number of evaluations
-                sscanf(line, "%s %d", tmp, &m_MaxIter);
+                ReadFieldValue(line, 1, m_MaxIter);
             }
-            else if (strstr(line, "UseInitialParamValues") != NULL) {
+            else if (Contains(line, "UseInitialParamValues")) {
                 // Start from the initial parameter values
                 m_UserSuppliedInit = true;
             }
-            else if (strstr(line, "UseRandomParamValues") != NULL) {
+            else if (Contains(line, "UseRandomParamValues")) {
                 // Start from random parameter values
                 m_UserSuppliedInit = false;
             }
-
-            // Get the next line
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
     else {
         // The DDS algorithm has been specified but there is no input block. Log an error.
         LogError(ERR_FILE_IO, "Using default DDS algorithm setup.");
     }
-
-    fclose(pFile);
 
     // Validate the configuration
     if ((m_r_val < 0) || (m_r_val > 1)) {

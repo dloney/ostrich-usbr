@@ -10,6 +10,9 @@ functionality provided by the Algorithm base class.
 // Include the class header
 #include "PowellAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginPowellAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -17,45 +20,31 @@ Initializes the algorithm. All parameters are assigned default values and then t
 **************************************************************************************************************************************************************/
 PowellAlgorithm::PowellAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "PowellAlgorithm::CTOR");
 
-    // Read Powell information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Powell block within the file
-        if (CheckToken(pFile, "BeginPowellAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndPowellAlg", inputFilename);
-            rewind(pFile);
+    // Read the settings, if the input file has a BeginPowellAlg block
+    if (config.Check("BeginPowellAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndPowellAlg");
+        config.Rewind();
+        config.Find("BeginPowellAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginPowellAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
-
-            while (strstr(line, "EndPowellAlg") == NULL) {
-
-                if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_ConvVal);
-                }
-                else if (strstr(line, "MaxIterations") != NULL) {
-                    // Set the maximum number of iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxIter);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndPowellAlg"); line = config.Next()) {
+            if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_ConvVal);
+            }
+            else if (Contains(line, "MaxIterations")) {
+                // Set the maximum number of iterations
+                ReadFieldValue(line, 1, m_MaxIter);
             }
         }
-        else {
-            // The Powell algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The Powell algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Initialize the search directions and the line search. The line search solves its parameter sets through this algorithm.

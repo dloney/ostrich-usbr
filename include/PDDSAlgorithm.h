@@ -70,7 +70,7 @@ class PDDSAlgorithm : public Algorithm {
         std::vector<double> CorrectParameters(std::vector<double> parameters); // Function to apply any parameter corrections
         double PerturbParam(double x_cur, ParameterABC* pParam);            // Function to generate a neighboring value for a single parameter
         void SetParameterGroup(std::vector<double> parameters);             // Function to set values into the parameter group
-        void ReadInitParams(FILE* pFile, IroncladString inputFilename);     // Function to read the user-supplied initial parameter sets
+        void ReadInitParams(ConfigFile& config);                             // Function to read the user-supplied initial parameter sets
         void WriteStatus(int evaluation, double objective, std::vector<double> parameters); // Function to append the current best to dds_status.out
 };
 

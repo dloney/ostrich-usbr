@@ -39,6 +39,12 @@ description of the algorithm:
 #include "PADDS.h"
 #include "WriteUtility2.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the algorithm and BeginInitParams blocks of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the default setup message
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -75,98 +81,81 @@ read from the BeginInitParams block if requested.
 **************************************************************************************************************************************************************/
 void PADDS::ReadConfiguration(std::vector<std::string> blockNames, bool bReadInitParams) {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char begin_token[DEF_STR_SZ];
-    char end_token[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
     int numberOfParameters = m_pParamGroup->GetNumParams();
 
-    // Read the configuration from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        // Couldn't open the file. Use the defaults and log the error.
-        sprintf(tmp, "Couldn't open %s config. file. Using Defaults", m_SetupName.c_str());
-        LogError(ERR_FILE_IO, tmp);
-        return;
-    }
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "PADDS::ReadConfiguration");
 
-    // Accept multiple section headings, in order of precedence
-    strcpy(begin_token, blockNames.back().c_str());
-    for (size_t entry = 0; entry < blockNames.size(); entry++) {
-        rewind(pFile);
-        if (CheckToken(pFile, blockNames[entry].c_str(), inputFilename) == true) {
-            strcpy(begin_token, blockNames[entry].c_str());
+    // Accept multiple section headings, in order of precedence. The end tag replaces "Begin" with "End".
+    std::string beginToken = blockNames.back();
+    for (const std::string& blockName : blockNames) {
+        config.Rewind();
+        if (config.Check(blockName)) {
+            beginToken = blockName;
             break;
         }
     }
-    sprintf(end_token, "End%s", &begin_token[5]);
-    rewind(pFile);
+    const std::string endToken = "End" + beginToken.substr(5);
+    config.Rewind();
 
-    // Identify the algorithm block within the file
-    if (CheckToken(pFile, begin_token, inputFilename) == true) {
-        // Identify the end of the algorithm parameter block
-        FindToken(pFile, end_token, inputFilename);
-        rewind(pFile);
+    // Read the settings, if the input file has the algorithm block
+    if (config.Check(beginToken)) {
+        // Check that the block is closed, then return to its start
+        config.Find(endToken);
+        config.Rewind();
+        config.Find(beginToken);
 
-        // Import data starting from the beginning of the block
-        FindToken(pFile, begin_token, inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
-
-        while (strstr(line, end_token) == NULL) {
-            if (strstr(line, "PerturbationValue") != NULL) {
-                sscanf(line, "%s %lf", tmp, &m_fraction1);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, endToken); line = config.Next()) {
+            if (Contains(line, "PerturbationValue")) {
+                // Set the perturbation value
+                ReadFieldValue(line, 1, m_fraction1);
             }
-            else if (strstr(line, "MaxIterations") != NULL) {
-                sscanf(line, "%s %d", tmp, &m_maxiter);
+            else if (Contains(line, "MaxIterations")) {
+                // Set the maximum number of iterations
+                ReadFieldValue(line, 1, m_maxiter);
             }
-            else if (strstr(line, "SelectionMetric") != NULL) {
-                sscanf(line, "SelectionMetric %s", tmp);
-
-                MyStrLwr(tmp);
-                if (strcmp(tmp, "random") == 0) m_Select_metric = 0;
-                else if (strcmp(tmp, "crowdingdistance") == 0) m_Select_metric = 1;
-                else if (strcmp(tmp, "estimatedhypervolumecontribution") == 0) m_Select_metric = 2;
-                else if (strcmp(tmp, "exacthypervolumecontribution") == 0) m_Select_metric = 3;
+            else if (Contains(line, "SelectionMetric")) {
+                // Set the metric used to select the archive member to perturb. An unknown name uses the exact hypervolume contribution.
+                const std::string metric = ToLower(Field(line, 1));
+                if (metric == "random") m_Select_metric = 0;
+                else if (metric == "crowdingdistance") m_Select_metric = 1;
+                else if (metric == "estimatedhypervolumecontribution") m_Select_metric = 2;
                 else m_Select_metric = 3;
             }
-
-            // Get the next line
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
     else {
         // The algorithm has been specified but there is no input block. Log an error.
-        sprintf(tmp, "Using default %s setup.", m_SetupName.c_str());
-        LogError(ERR_FILE_IO, tmp);
+        LogError(ERR_FILE_IO, std::format("Using default {} setup.", m_SetupName).c_str());
     }
 
     // Read in a list of initial parameter sets
-    rewind(pFile);
-    if (bReadInitParams && CheckToken(pFile, "BeginInitParams", inputFilename) == true) {
-        FindToken(pFile, "EndInitParams", inputFilename);
-        rewind(pFile);
+    config.Rewind();
+    if (bReadInitParams && config.Check("BeginInitParams")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndInitParams");
+        config.Rewind();
+        config.Find("BeginInitParams");
 
-        FindToken(pFile, "BeginInitParams", inputFilename);
-        line = GetNxtDataLine(pFile, inputFilename);
-        while (strstr(line, "EndInitParams") == NULL) {
-            // Extract the values, one-by-one, making any necessary conversions
-            char* pTok = line;
+        for (std::string line = config.Next(); !Contains(line, "EndInitParams"); line = config.Next()) {
+            // Each line holds one value per parameter. Too few values is fatal.
+            const std::vector<std::string> values = SplitTokens(line);
+            if (static_cast<int>(values.size()) < numberOfParameters) {
+                LogError(ERR_FILE_IO, "PADDS::ReadConfiguration() : Unexpected end of input");
+                ExitProgram(1);
+            }
+
+            // Convert the values, one-by-one. A value that is not a number counts as 0, like atof().
             std::vector<double> initial;
             for (int entryParameter = 0; entryParameter < numberOfParameters; entryParameter++) {
-                int j = ExtractString(pTok, tmp);
-                j = ValidateExtraction(j, entryParameter, numberOfParameters, "PADDS::ReadConfiguration()");
-                pTok += j;
-                initial.push_back(m_pParamGroup->GetParamPtr(entryParameter)->ConvertInVal(atof(tmp)));
+                double value = 0.00;
+                ReadFieldValue(values[entryParameter], 0, value);
+                initial.push_back(m_pParamGroup->GetParamPtr(entryParameter)->ConvertInVal(value));
             }
             m_Init.push_back(initial);
-
-            line = GetNxtDataLine(pFile, inputFilename);
         }
     }
-
-    fclose(pFile);
 }
 
 /**************************************************************************************************************************************************************

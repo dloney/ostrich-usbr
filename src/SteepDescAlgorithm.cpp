@@ -37,6 +37,12 @@ XX-XX-XX    lsm   Reworked to use the common Algorithm class and the new
 // Include the class header
 #include "SteepDescAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSteepDescAlg block of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the unknown token message
+
 /******************************************************************************
 CTOR()
 
@@ -46,48 +52,39 @@ present.
 ******************************************************************************/
 SteepDescAlgorithm::SteepDescAlgorithm(void) {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "SteepDescAlgorithm::CTOR");
 
-    //read in algorithm parameters
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        if (CheckToken(pFile, "BeginSteepDescAlg", inputFilename) == true) {
-            FindToken(pFile, "EndSteepDescAlg", inputFilename);
-            rewind(pFile);
+    // Read the settings, if the input file has a BeginSteepDescAlg block
+    if (config.Check("BeginSteepDescAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndSteepDescAlg");
+        config.Rewind();
+        config.Find("BeginSteepDescAlg");
 
-            FindToken(pFile, "BeginSteepDescAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
-            while (strstr(line, "EndSteepDescAlg") == NULL) {
-                if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Convergence value: searches halt when the relative reduction over
-                    // three successive iterations is less than this value
-                    sscanf(line, "%s %lf", tmp, &m_ConvVal);
-
-                } else if (strstr(line, "MaxIterations") != NULL) {
-                    // Maximum number of iterations in the overall method
-                    sscanf(line, "%s %d", tmp, &m_MaxIter);
-
-                } else if (strstr(line, "NumSearchPoints") != NULL) {
-                    // Number of candidate step sizes to evaluate in parallel per line-search round.
-                    // If unspecified (or <= 0), the number of available MPI workers is used instead.
-                    sscanf(line, "%s %d", tmp, &m_NumSearchPoints);
-
-                } else {
-                    sprintf(tmp, "Unknown token: %s", line);
-                    LogError(ERR_FILE_IO, tmp);
-                }
-
-                line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndSteepDescAlg"); line = config.Next()) {
+            if (Contains(line, "ConvergenceVal")) {
+                // Convergence value: searches halt when the relative reduction over three successive iterations is less than this value
+                ReadFieldValue(line, 1, m_ConvVal);
             }
-        } else {
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
+            else if (Contains(line, "MaxIterations")) {
+                // Maximum number of iterations in the overall method
+                ReadFieldValue(line, 1, m_MaxIter);
+            }
+            else if (Contains(line, "NumSearchPoints")) {
+                // Number of candidate step sizes to evaluate in parallel per line-search round.
+                // If unspecified (or <= 0), the number of available MPI workers is used instead.
+                ReadFieldValue(line, 1, m_NumSearchPoints);
+            }
+            else {
+                // Report a keyword that is not part of the block
+                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
+            }
         }
-
-        fclose(pFile);
-    } else {
+    }
+    else {
+        // The steepest descent algorithm has been specified but there is no input block. Log an error.
         LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 

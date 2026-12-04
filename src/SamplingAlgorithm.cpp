@@ -9,6 +9,9 @@ iteration are solved using the shared, asynchronous MPI work-farming functionali
 // Include the class header
 #include "SamplingAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSamplingAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -17,43 +20,30 @@ sampling schedule (number of iterations and samples per iteration) is computed f
 **************************************************************************************************************************************************************/
 SamplingAlgorithm::SamplingAlgorithm() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
     int numberOfParameters = m_pParamGroup->GetNumParams();
-    IroncladString inputFilename = GetInFileName();
 
-    // Read sampling algorithm information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Sampling Algorithm block within the file
-        if (CheckToken(pFile, "BeginSamplingAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndSamplingAlg", inputFilename);
-            rewind(pFile);
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "SamplingAlgorithm::CTOR");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginSamplingAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+    // Read the settings, if the input file has a BeginSamplingAlg block
+    if (config.Check("BeginSamplingAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndSamplingAlg");
+        config.Rewind();
+        config.Find("BeginSamplingAlg");
 
-            while (strstr(line, "EndSamplingAlg") == NULL) {
-
-                if (strstr(line, "MaxEvaluations") != NULL) {
-                    // Set the evaluation budget
-                    sscanf(line, "%s %d", tmp, &m_MaxEvals);
-                    if (m_MaxEvals < 1) { m_MaxEvals = 1; }
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndSamplingAlg"); line = config.Next()) {
+            if (Contains(line, "MaxEvaluations")) {
+                // Set the evaluation budget
+                ReadFieldValue(line, 1, m_MaxEvals);
+                if (m_MaxEvals < 1) { m_MaxEvals = 1; }
             }
         }
-        else {
-            // The sampling algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The sampling algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Split the evaluation budget into iterations and samples per iteration

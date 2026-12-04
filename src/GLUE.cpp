@@ -11,6 +11,12 @@ the MPI work-farming functionality provided by the Algorithm base class.
 #include "GLUE.h"
 #include "WriteUtility2.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginGLUE block of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the unknown token message
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -18,68 +24,55 @@ Reads the GLUE configuration from the BeginGLUE block of the OSTRICH input file.
 **************************************************************************************************************************************************************/
 GLUE::GLUE() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "GLUE::CTOR");
 
-    // Read the GLUE configuration from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile == NULL) {
-        // Couldn't open the file. Use the defaults and log the error.
-        LogError(ERR_FILE_IO, "Couldn't open GLUE config. file. Using Defaults");
-    }
-    else {
-        // Identify the GLUE block within the file
-        if (CheckToken(pFile, "BeginGLUE", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndGLUE", inputFilename);
-            rewind(pFile);
+    // Read the GLUE settings, if the input file has a BeginGLUE block
+    if (config.Check("BeginGLUE")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndGLUE");
+        config.Rewind();
+        config.Find("BeginGLUE");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginGLUE", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
-
-            while (strstr(line, "EndGLUE") == NULL) {
-                if (strstr(line, "SamplesPerIter") != NULL) {
-                    sscanf(line, "%s %d", tmp, &m_SamplesPerIter);
-                    if (m_SamplesPerIter < 1) {
-                        LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 10.");
-                        m_SamplesPerIter = 10;
-                    }
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndGLUE"); line = config.Next()) {
+            if (Contains(line, "SamplesPerIter")) {
+                // Set the number of samples in each iteration
+                ReadFieldValue(line, 1, m_SamplesPerIter);
+                if (m_SamplesPerIter < 1) {
+                    LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 10.");
+                    m_SamplesPerIter = 10;
                 }
-                else if (strstr(line, "NumBehavioral") != NULL) {
-                    sscanf(line, "%s %d", tmp, &m_NumDesired);
-                    if (m_NumDesired < 1) {
-                        LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 10.");
-                        m_NumDesired = 10;
-                    }
+            }
+            else if (Contains(line, "NumBehavioral")) {
+                // Set the number of behavioral samples to find
+                ReadFieldValue(line, 1, m_NumDesired);
+                if (m_NumDesired < 1) {
+                    LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 10.");
+                    m_NumDesired = 10;
                 }
-                else if (strstr(line, "MaxSamples") != NULL) {
-                    sscanf(line, "%s %lld", tmp, &m_MaxSamples);
-                    if (m_MaxSamples < 1) {
-                        LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 100.");
-                        m_MaxSamples = 100;
-                    }
+            }
+            else if (Contains(line, "MaxSamples")) {
+                // Set the sample budget
+                ReadFieldValue(line, 1, m_MaxSamples);
+                if (m_MaxSamples < 1) {
+                    LogError(ERR_FILE_IO, "Invalid GLUE setting. Defaulting to 100.");
+                    m_MaxSamples = 100;
                 }
-                else if (strstr(line, "Threshold") != NULL) {
-                    sscanf(line, "%s %lf", tmp, &m_Threshold);
-                }
-                else {
-                    sprintf(tmp, "Unknown token: %s", line);
-                    LogError(ERR_FILE_IO, tmp);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            }
+            else if (Contains(line, "Threshold")) {
+                // Set the behavioral threshold
+                ReadFieldValue(line, 1, m_Threshold);
+            }
+            else {
+                // Report a keyword that is not part of the block
+                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
-        else {
-            // The GLUE algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default GLUE setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The GLUE algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default GLUE setup.");
     }
 
     // Determine the maximum number of iterations. Whole iterations of SamplesPerIter samples are performed until the sample budget is consumed.

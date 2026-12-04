@@ -127,6 +127,12 @@ Version History
 // Include the class header
 #include "SCEUA.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSCEUA block of the input file
+
+// Include C++ classes
+#include <format>                                                                // std::format, for the unknown token message
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -1676,10 +1682,7 @@ fortran implementation).
 ******************************************************************************/
 void SCEUA::InitFromFile(IroncladString pFileName)
 {
-   FILE * pFile;
    int i;
-   char * line;
-   char tmp[DEF_STR_SZ], tmp2[DEF_STR_SZ];
 
    //assign defaults
    m_np = m_pParamGroup->GetNumParams();
@@ -1720,90 +1723,74 @@ void SCEUA::InitFromFile(IroncladString pFileName)
       m_pUpper[i] = pGroup->GetParamPtr(i)->GetUpperBoundTransformed();
    }/* end for() */
 
-   //read in SCEUA configuration
-   pFile = fopen(pFileName, "r");
-   if(pFile == NULL) 
-   {
-      //couldn't open file, use defaults and log the error.
-      LogError(ERR_FILE_IO, "Couldn't open SCEUA config. file. Using Defaults");      
-      return;
-   }/* end if() */   
+   // Read the input file into memory
+   ConfigFile config(pFileName, "SCEUA::InitFromFile");
 
-   if(CheckToken(pFile, "RandomSeed", GetInFileName()) == true)
-   {
-      fclose(pFile);
+   // Use the random seed of the input file, if one is given
+   if (config.Check("RandomSeed")) {
       m_Seed = GetRandomSeed();
-      pFile = fopen(pFileName, "r");
    }
-   rewind(pFile);
+   config.Rewind();
 
-   //make sure correct tokens are present
-   if(CheckToken(pFile, "BeginSCEUA", pFileName) == true)
-   {
-      FindToken(pFile, "EndSCEUA", pFileName);
-      rewind(pFile);
+   // Read the SCEUA settings, if the input file has a BeginSCEUA block
+   if (config.Check("BeginSCEUA")) {
+      // Check that the block is closed, then return to its start
+      config.Find("EndSCEUA");
+      config.Rewind();
+      config.Find("BeginSCEUA");
 
-      FindToken(pFile, "BeginSCEUA", pFileName);
-      line = GetNxtDataLine(pFile, pFileName);
-      while(strstr(line, "EndSCEUA") == NULL)
-      {         
-         if(strstr(line, "Budget") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_Budget); 
-            if(m_Budget < 100)
-            {
+      // Read each line of the block. A setting that cannot be read keeps its default value.
+      for (std::string line = config.Next(); !Contains(line, "EndSCEUA"); line = config.Next()) {
+         if (Contains(line, "Budget")) {
+            // Set the budget of model evaluations
+            ReadFieldValue(line, 1, m_Budget);
+            if (m_Budget < 100) {
                LogError(ERR_FILE_IO, "Invalid SCEUA budget. Defaulting to 100.");
                m_Budget = 100;
             }
-         }/*end if() */
-         else if(strstr(line, "LoopStagnationCriteria") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_Kstop); 
          }
-         else if(strstr(line, "PctChangeCriteria") != NULL)
-         {
-            sscanf(line, "%s %lf", tmp, &m_Pcento); 
+         else if (Contains(line, "LoopStagnationCriteria")) {
+            // Set the number of shuffling loops checked for stagnation
+            ReadFieldValue(line, 1, m_Kstop);
          }
-         else if(strstr(line, "PopConvCriteria") != NULL)
-         {
-            sscanf(line, "%s %lf", tmp, &m_Peps); 
-         }          
-         else if(strstr(line, "NumComplexes") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_NumComplexes); 
+         else if (Contains(line, "PctChangeCriteria")) {
+            // Set the percentage change of the objective that counts as stagnation
+            ReadFieldValue(line, 1, m_Pcento);
          }
-         else if(strstr(line, "NumPointsPerComplex") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_PtsPerComplex); 
+         else if (Contains(line, "PopConvCriteria")) {
+            // Set the population convergence criteria
+            ReadFieldValue(line, 1, m_Peps);
          }
-         else if(strstr(line, "NumPointsPerSubComplex") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_PtsPerSubComplex); 
+         else if (Contains(line, "NumComplexes")) {
+            // Set the number of complexes
+            ReadFieldValue(line, 1, m_NumComplexes);
          }
-         else if(strstr(line, "NumEvolutionSteps") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_NumEvoSteps); 
+         else if (Contains(line, "NumPointsPerComplex")) {
+            // Set the number of points in each complex
+            ReadFieldValue(line, 1, m_PtsPerComplex);
          }
-         else if(strstr(line, "MinNumOfComplexes") != NULL)
-         {
-            sscanf(line, "%s %d", tmp, &m_MinComplexes); 
+         else if (Contains(line, "NumPointsPerSubComplex")) {
+            // Set the number of points in each sub-complex
+            ReadFieldValue(line, 1, m_PtsPerSubComplex);
          }
-         else if(strstr(line, "UseInitialPoint") != NULL)
-         {
-            sscanf(line, "%s %s", tmp, tmp2); 
-            MyStrLwr(tmp2);
-            if(strcmp(tmp2, "yes") == 0) m_bUseInitPt = true;
+         else if (Contains(line, "NumEvolutionSteps")) {
+            // Set the number of evolution steps of each complex
+            ReadFieldValue(line, 1, m_NumEvoSteps);
          }
-
-         else
-         {
-            sprintf(tmp, "Unknown token: %s", line);
-            LogError(ERR_FILE_IO, tmp);
-         }/* end else() */
-         line = GetNxtDataLine(pFile, pFileName);
-      } /* end while() */
-   }/* end if() */   
-   fclose(pFile);
+         else if (Contains(line, "MinNumOfComplexes")) {
+            // Set the minimum number of complexes
+            ReadFieldValue(line, 1, m_MinComplexes);
+         }
+         else if (Contains(line, "UseInitialPoint")) {
+            // Include the initial parameter values in the starting population
+            if (ToLower(Field(line, 1)) == "yes") { m_bUseInitPt = true; }
+         }
+         else {
+            // Report a keyword that is not part of the block
+            LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
+         }
+      }
+   }
 
    //create sce.in file
    int iniflg = 0;

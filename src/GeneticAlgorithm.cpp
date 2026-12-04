@@ -9,6 +9,9 @@ successive genration of solutions is an improvement  (on average) over previous 
 // Include the class header
 #include "GeneticAlgorithm.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginGeneticAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -16,81 +19,59 @@ Initializes the population. First, all parameters are assigned default values an
 **************************************************************************************************************************************************************/
 GeneticAlgorithm::GeneticAlgorithm() {
 
-    FILE* pFile;
-    double* pVals;
-    char* pTok;
-    LatinHypercube* pLHS = NULL;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char tmp2[DEF_STR_SZ];
-    int i, j, k, lvl, idx;
-    IroncladString inputFilename = GetInFileName();
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "GeneticAlgorithm::CTOR");
 
-    // Read genetic algorithm information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Genetic Algorithm block within the file
-        if (CheckToken(pFile, "BeginGeneticAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndGeneticAlg", inputFilename);
-            rewind(pFile);
+    // Read the settings, if the input file has a BeginGeneticAlg block
+    if (config.Check("BeginGeneticAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndGeneticAlg");
+        config.Rewind();
+        config.Find("BeginGeneticAlg");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginGeneticAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndGeneticAlg"); line = config.Next()) {
+            if (Contains(line, "PopulationSize")) {
+                // Set the the population size
+                ReadFieldValue(line, 1, m_NumPopulation);
+            }
+            else if (Contains(line, "MutationRate")) {
+                // Set the muation rate
+                ReadFieldValue(line, 1, m_MutationRate);
+            }
+            else if (Contains(line, "Survivors")) {
+                // Set the number of survivors
+                ReadFieldValue(line, 1, m_NumSurvivors);
 
-            while (strstr(line, "EndGeneticAlg") == NULL) {
-                
-                if (strstr(line, "PopulationSize") != NULL) {
-                    // Set the the population size
-                    sscanf(line, "%s %d", tmp, &m_NumPopulation);
+                // Force the number of survivors to be at least one for the best alternative to continue to propagate.
+                if (m_NumSurvivors < 1) {
+                    m_NumSurvivors = 1;
                 }
-                else if (strstr(line, "MutationRate") != NULL) {
-                    // Set the muation rate
-                    sscanf(line, "%s %lf", tmp, &m_MutationRate);
-                }
-                else if (strstr(line, "Survivors") != NULL) {
-                    // Set the number of survivors
-                    sscanf(line, "%s %d", tmp, &m_NumSurvivors);
-
-                    // Force the number of survivors to be at least one for the best alternative to 
-                    // continue to propagate.
-                    if (m_NumSurvivors < 1) {
-                        m_NumSurvivors = 1;
-                    }
-
-                }
-                else if (strstr(line, "CrossoverRate") != NULL) {
-                    // Set the number of survivors
-                    sscanf(line, "%s %lf", tmp, &m_CrossoverRate);
-                }
-                else if (strstr(line, "NumGenerations") != NULL) {
-                    // Set the number of generations
-                    sscanf(line, "%s %d", tmp, &m_NumGenerationsMaximum);
-                }
-                else if (strstr(line, "InitPopulationMethod") != NULL) {
-                    // Set the initializaiton method
-                    sscanf(line, "%s %s", tmp, tmp2);
-                    MyStrLwr(tmp2);
-                    if (strcmp(tmp2, "random") == 0) { m_InitType = RANDOM_INIT; }
-                    else if (strcmp(tmp2, "quadtree") == 0) { m_InitType = QUAD_TREE_INIT; }
-                    else if (strcmp(tmp2, "lhs") == 0) { m_InitType = LHS_INIT; }
-                }
-                else if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_StopVal);
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+            }
+            else if (Contains(line, "CrossoverRate")) {
+                // Set the crossover rate
+                ReadFieldValue(line, 1, m_CrossoverRate);
+            }
+            else if (Contains(line, "NumGenerations")) {
+                // Set the number of generations
+                ReadFieldValue(line, 1, m_NumGenerationsMaximum);
+            }
+            else if (Contains(line, "InitPopulationMethod")) {
+                // Set the initializaiton method
+                const std::string method = ToLower(Field(line, 1));
+                if (method == "random") { m_InitType = RANDOM_INIT; }
+                else if (method == "quadtree") { m_InitType = QUAD_TREE_INIT; }
+                else if (method == "lhs") { m_InitType = LHS_INIT; }
+            }
+            else if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_StopVal);
             }
         }
-        else {
-            // The genetic algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The genetic algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     //Perform setup checks of the configuration file 

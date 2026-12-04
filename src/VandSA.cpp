@@ -12,6 +12,9 @@ base class.
 // Include the class header
 #include "VandSA.h"
 
+// Include custom classes
+#include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSimulatedAlg block of the input file
+
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -20,71 +23,56 @@ matrix is initialized to the identity matrix.
 **************************************************************************************************************************************************************/
 VandSA::VandSA() {
 
-    FILE* pFile;
-    char* line;
-    char tmp[DEF_STR_SZ];
-    char tmp2[DEF_STR_SZ];
     int numberOfParameters = m_pParamGroup->GetNumParams();
-    IroncladString inputFilename = GetInFileName();
 
-    // Read simulated annealing information from the OSTRICH input file
-    pFile = fopen(inputFilename, "r");
-    if (pFile != NULL) {
-        // Identify the Simulated Annealing block within the file
-        if (CheckToken(pFile, "BeginSimulatedAlg", inputFilename) == true) {
-            // Identify the end of the algorithm parameter block
-            FindToken(pFile, "EndSimulatedAlg", inputFilename);
-            rewind(pFile);
+    // Read the input file into memory
+    ConfigFile config(GetInFileName(), "VandSA::CTOR");
 
-            // Import data starting from the beginning of the block
-            FindToken(pFile, "BeginSimulatedAlg", inputFilename);
-            line = GetNxtDataLine(pFile, inputFilename);
+    // Read the settings, if the input file has a BeginSimulatedAlg block
+    if (config.Check("BeginSimulatedAlg")) {
+        // Check that the block is closed, then return to its start
+        config.Find("EndSimulatedAlg");
+        config.Rewind();
+        config.Find("BeginSimulatedAlg");
 
-            while (strstr(line, "EndSimulatedAlg") == NULL) {
-
-                if (strstr(line, "NumInitialTrials") != NULL) {
-                    // Set the number of melting trials
-                    sscanf(line, "%s %d", tmp, &m_NumMelts);
-                }
-                else if (strstr(line, "TemperatureScaleFactor") != NULL) {
-                    // Set the temperature reduction factor
-                    sscanf(line, "%s %lf", tmp, &m_TempFactor);
-                }
-                else if (strstr(line, "FinalTemperature") != NULL) {
-                    // Set the final temperature
-                    sscanf(line, "%s %lf", tmp, &m_FinalTemp);
-                    m_bUserFinalTemp = true;
-                }
-                else if (strstr(line, "OuterIterations") != NULL) {
-                    // Set the number of outer iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxOuter);
-                }
-                else if (strstr(line, "InnerIterations") != NULL) {
-                    // Set the number of inner iterations
-                    sscanf(line, "%s %d", tmp, &m_MaxInner);
-                }
-                else if (strstr(line, "ConvergenceVal") != NULL) {
-                    // Set the convergence value
-                    sscanf(line, "%s %lf", tmp, &m_StopVal);
-                }
-                else if (strstr(line, "TransitionMethod") != NULL) {
-                    // Set the transition method
-                    sscanf(line, "%s %s", tmp, tmp2);
-                    MyStrLwr(tmp2);
-                    if (strcmp(tmp2, "vanderbilt") == 0) { m_TransitionMethod = TRANS_VANDR; }
-                    else if (strcmp(tmp2, "gauss") == 0) { m_TransitionMethod = TRANS_GAUSS; }
-                }
-
-                // Get the next line
-                line = GetNxtDataLine(pFile, inputFilename);
+        // Read each line of the block. A setting that cannot be read keeps its default value.
+        for (std::string line = config.Next(); !Contains(line, "EndSimulatedAlg"); line = config.Next()) {
+            if (Contains(line, "NumInitialTrials")) {
+                // Set the number of melting trials
+                ReadFieldValue(line, 1, m_NumMelts);
+            }
+            else if (Contains(line, "TemperatureScaleFactor")) {
+                // Set the temperature reduction factor
+                ReadFieldValue(line, 1, m_TempFactor);
+            }
+            else if (Contains(line, "FinalTemperature")) {
+                // Set the final temperature
+                ReadFieldValue(line, 1, m_FinalTemp);
+                m_bUserFinalTemp = true;
+            }
+            else if (Contains(line, "OuterIterations")) {
+                // Set the number of outer iterations
+                ReadFieldValue(line, 1, m_MaxOuter);
+            }
+            else if (Contains(line, "InnerIterations")) {
+                // Set the number of inner iterations
+                ReadFieldValue(line, 1, m_MaxInner);
+            }
+            else if (Contains(line, "ConvergenceVal")) {
+                // Set the convergence value
+                ReadFieldValue(line, 1, m_StopVal);
+            }
+            else if (Contains(line, "TransitionMethod")) {
+                // Set the transition method
+                const std::string method = ToLower(Field(line, 1));
+                if (method == "vanderbilt") { m_TransitionMethod = TRANS_VANDR; }
+                else if (method == "gauss") { m_TransitionMethod = TRANS_GAUSS; }
             }
         }
-        else {
-            // The simulated annealing algorithm has been specified but there is no input block. Log an error.
-            LogError(ERR_FILE_IO, "Using default algorithm setup.");
-        }
-
-        fclose(pFile);
+    }
+    else {
+        // The simulated annealing algorithm has been specified but there is no input block. Log an error.
+        LogError(ERR_FILE_IO, "Using default algorithm setup.");
     }
 
     // Initialize the matrices, with the step distribution matrix set to the identity matrix
