@@ -14,9 +14,6 @@ the MPI work-farming functionality provided by the Algorithm base class.
 // Include custom classes
 #include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginGLUE block of the input file
 
-// Include C++ classes
-#include <format>                                                                // std::format, for the unknown token message
-
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -64,10 +61,6 @@ GLUE::GLUE() {
             else if (Contains(line, "Threshold")) {
                 // Set the behavioral threshold
                 ReadFieldValue(line, 1, m_Threshold);
-            }
-            else {
-                // Report a keyword that is not part of the block
-                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
     }

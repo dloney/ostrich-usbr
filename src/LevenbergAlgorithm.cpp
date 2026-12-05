@@ -201,10 +201,6 @@ LevenbergAlgorithm::LevenbergAlgorithm() {
             // Set the derivative type. An unknown name keeps the default type.
             if (const std::optional<int> derivativeType = DerivativeTypeFromName(Field(line, 1))) { m_DerivativeType = *derivativeType; }
         }
-        else {
-            // Report a keyword that is not part of the block
-            LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
-        }
     }
 
     // Keep the step size of the input file. The step size is reduced as the analysis progresses, and a warm start compares the input file with the

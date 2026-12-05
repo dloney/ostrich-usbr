@@ -12,9 +12,6 @@ batches ("mini-grids") that are solved using the shared, asynchronous MPI work-f
 // Include custom classes
 #include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginGridAlg block of the input file
 
-// Include C++ classes
-#include <format>                                                                // std::format, for the unknown token message
-
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -67,10 +64,6 @@ GridAlgorithm::GridAlgorithm() {
                 long long evalsPerIter = 0;
                 ReadFieldValue(line, 1, evalsPerIter);
                 m_MiniSize = evalsPerIter;
-            }
-            else {
-                // Report a keyword that is not part of the block
-                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
     }

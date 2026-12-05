@@ -335,13 +335,14 @@ std::string_view DerivativeTypeName(int derivativeType) {
 /**************************************************************************************************************************************************************
 DerivativeTypeFromName()
 
-Returns the derivative type for an input file name, or nothing if the name is not a derivative type.
+Returns the derivative type for an input file name, or nothing if the name is not a derivative type. Names are compared in any case.
 **************************************************************************************************************************************************************/
 std::optional<int> DerivativeTypeFromName(std::string_view name) {
-    // Compare against each of the supported names
-    if (name == "FirstForward") { return FIRST_FORWARD; }
-    if (name == "FirstBackward") { return FIRST_BACKWARD; }
-    if (name == "FirstCentral") { return FIRST_CENTRAL; }
+    // Compare against each of the supported names, in any case
+    const std::string lowerName = ToLower(std::string(name));
+    if (lowerName == "firstforward") { return FIRST_FORWARD; }
+    if (lowerName == "firstbackward") { return FIRST_BACKWARD; }
+    if (lowerName == "firstcentral") { return FIRST_CENTRAL; }
 
     // The name is not a supported derivative type
     return std::nullopt;

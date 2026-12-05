@@ -130,9 +130,6 @@ Version History
 // Include custom classes
 #include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSCEUA block of the input file
 
-// Include C++ classes
-#include <format>                                                                // std::format, for the unknown token message
-
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -1785,10 +1782,6 @@ void SCEUA::InitFromFile(IroncladString pFileName)
          else if (Contains(line, "UseInitialPoint")) {
             // Include the initial parameter values in the starting population
             if (ToLower(Field(line, 1)) == "yes") { m_bUseInitPt = true; }
-         }
-         else {
-            // Report a keyword that is not part of the block
-            LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
          }
       }
    }

@@ -2332,14 +2332,14 @@ std::string_view PopInitTypeName(int initType) {
 PopInitTypeFromName()
 
 Return the population initialization method for an input file name, or
-nothing if the name is not a method. Names are compared as given, so callers
-reading user input should convert it to lower case first.
+nothing if the name is not a method. Names are compared in any case.
 ******************************************************************************/
 std::optional<int> PopInitTypeFromName(std::string_view name) {
-   // Compare against each of the supported method names
-   if (name == "random") { return RANDOM_INIT; }
-   if (name == "quadtree") { return QUAD_TREE_INIT; }
-   if (name == "lhs") { return LHS_INIT; }
+   // Compare against each of the supported method names, in any case
+   const std::string lowerName = ToLower(std::string(name));
+   if (lowerName == "random") { return RANDOM_INIT; }
+   if (lowerName == "quadtree") { return QUAD_TREE_INIT; }
+   if (lowerName == "lhs") { return LHS_INIT; }
 
    // The name is not a supported method
    return std::nullopt;

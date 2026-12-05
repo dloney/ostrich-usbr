@@ -64,7 +64,7 @@ VandSA::VandSA() {
                 ReadFieldValue(line, 1, m_StopVal);
             }
             else if (Contains(line, "TransitionMethod")) {
-                // Set the transition method
+                // Set the transition method. An unknown name keeps the default method.
                 const std::string method = ToLower(Field(line, 1));
                 if (method == "vanderbilt") { m_TransitionMethod = TRANS_VANDR; }
                 else if (method == "gauss") { m_TransitionMethod = TRANS_GAUSS; }

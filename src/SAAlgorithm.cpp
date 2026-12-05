@@ -54,7 +54,7 @@ SAAlgorithm::SAAlgorithm() {
                 }
             }
             else if (Contains(line, "TransitionMethod")) {
-                // Set the transition method
+                // Set the transition method. An unknown name keeps the default method.
                 const std::string method = ToLower(Field(line, 1));
                 if (method == "uniform") { m_TransitionMethod = TRANS_UNFRM; }
                 else if (method == "gauss") { m_TransitionMethod = TRANS_GAUSS; }

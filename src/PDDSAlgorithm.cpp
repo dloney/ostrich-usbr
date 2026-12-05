@@ -57,8 +57,8 @@ PDDSAlgorithm::PDDSAlgorithm() {
                 ReadFieldValue(line, 1, m_r_val);
             }
             else if (Contains(line, "UseOpt")) {
-                // Set the special user option
-                m_UseOpt = Field(line, 1);
+                // Set the special user option, in any case
+                m_UseOpt = ToLower(Field(line, 1));
             }
             else if (Contains(line, "AlphaValue")) {
                 // Set the perturbation probability used by the no-rand-num option

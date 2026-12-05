@@ -58,11 +58,8 @@ GeneticAlgorithm::GeneticAlgorithm() {
                 ReadFieldValue(line, 1, m_NumGenerationsMaximum);
             }
             else if (Contains(line, "InitPopulationMethod")) {
-                // Set the initialization method
-                const std::string method = ToLower(Field(line, 1));
-                if (method == "random") { m_InitType = RANDOM_INIT; }
-                else if (method == "quadtree") { m_InitType = QUAD_TREE_INIT; }
-                else if (method == "lhs") { m_InitType = LHS_INIT; }
+                // Set the initialization method. An unknown name keeps the default method.
+                if (const std::optional<int> initType = PopInitTypeFromName(Field(line, 1))) { m_InitType = *initType; }
             }
             else if (Contains(line, "ConvergenceVal")) {
                 // Set the convergence value

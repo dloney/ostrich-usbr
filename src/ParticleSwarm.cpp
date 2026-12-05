@@ -117,7 +117,7 @@ ParticleSwarm::ParticleSwarm() {
             }
             else if (Contains(line, "InitPopulationMethod")) {
                 // Set the initialization method. An unknown name keeps the default method.
-                if (const std::optional<int> initType = PopInitTypeFromName(ToLower(Field(line, 1)))) { m_InitType = *initType; }
+                if (const std::optional<int> initType = PopInitTypeFromName(Field(line, 1))) { m_InitType = *initType; }
             }
             else if (Contains(line, "ConvergenceVal")) {
                 // Set the convergence value

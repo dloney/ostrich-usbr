@@ -16,9 +16,6 @@ work-farming functionality provided by the Algorithm base class.
 // Include custom classes
 #include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginBEERS block of the input file
 
-// Include C++ classes
-#include <format>                                                                // std::format, for the unknown token message
-
 /**************************************************************************************************************************************************************
 CTOR
 
@@ -42,10 +39,6 @@ BEERS::BEERS() {
             if (Contains(line, "NumSamples")) {
                 // Set the number of samples
                 ReadFieldValue(line, 1, m_NumSamples);
-            }
-            else {
-                // Report a keyword that is not part of the block
-                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
     }

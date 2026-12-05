@@ -40,9 +40,6 @@ XX-XX-XX    lsm   Reworked to use the common Algorithm class and the new
 // Include custom classes
 #include "ReadUtility.h"                                                         // ConfigFile, for reading the BeginSteepDescAlg block of the input file
 
-// Include C++ classes
-#include <format>                                                                // std::format, for the unknown token message
-
 /******************************************************************************
 CTOR()
 
@@ -76,10 +73,6 @@ SteepDescAlgorithm::SteepDescAlgorithm(void) {
             else if (Contains(line, "NumSearchPoints")) {
                 // Set the number of step sizes evaluated in parallel in each line-search round. If unspecified (or <= 0), the number of MPI workers is used.
                 ReadFieldValue(line, 1, m_NumSearchPoints);
-            }
-            else {
-                // Report a keyword that is not part of the block
-                LogError(ERR_FILE_IO, std::format("Unknown token: {}", line).c_str());
             }
         }
     }
